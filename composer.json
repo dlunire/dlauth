@@ -3,6 +3,7 @@
     "description": "Biblioteca de autenticación para DLUnire.",
     "type": "library",
     "license": "MIT",
+    "homepage": "https://dlunire.dev",
     "autoload": {
         "psr-4": {
             "DLUnire\\DLAuth\\": "sources/"
