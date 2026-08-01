@@ -1,0 +1,44 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DLUnire\DLAuth\Auth;
+
+/**
+ * Contrato para la persistencia de revocación global de sesiones.
+ *
+ * `DLAuth` no impone ningún motor de almacenamiento concreto: cualquier
+ * implementación (tabla SQL, SQLite embebido, Redis, archivo con offsets
+ * fijos, etc.) es válida siempre que cumpla esta interfaz.
+ *
+ * @package DLUnire\DLAuth\Auth
+ * @author David E Luna M <info@dlunire.dev>
+ * @copyright 2026 DLUnire
+ * @license MIT
+ */
+interface SessionRevocationStore {
+    /**
+     * Marca como inválida cualquier sesión emitida antes de este momento
+     * para el usuario indicado, propagando así una revocación global
+     * ("cerrar sesión en todos los dispositivos") con una única escritura.
+     *
+     * @param string|int $user_id Identificador del usuario cuyas sesiones
+     * se van a revocar.
+     * @return void
+     */
+    public function invalidate_all(string|int $user_id): void;
+
+    /**
+     * Devuelve el timestamp UNIX a partir del cual las sesiones de este
+     * usuario se consideran válidas, o `null` si nunca se ha invalidado
+     * nada (todas las sesiones existentes son válidas por defecto).
+     *
+     * Se usa junto con {@see Auth::needs_revalidation()}: cuando el TTL
+     * local expira, el consumidor compara el `timestamp` de la sesión
+     * contra este valor para decidir si sigue siendo legítima.
+     *
+     * @param string|int $user_id
+     * @return int|null
+     */
+    public function valid_since(string|int $user_id): ?int;
+}
