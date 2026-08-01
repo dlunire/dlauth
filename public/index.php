@@ -13,17 +13,15 @@
  */
 
 use DLUnire\DLAuth\Auth\Auth;
+use DLUnire\DLAuth\Auth\DLAuth as Test;
 
 session_start();
 
 include dirname(__DIR__) . DIRECTORY_SEPARATOR . 'vendor' . DIRECTORY_SEPARATOR . 'autoload.php';
 
-// TODO: esto se eliminará en cuanto se hayan terminado las pruebas:
-final class Test extends Auth {
-}
-
 header('Content-Type: text/plain; charset=utf-8', true, 200);
-$test = new Test();
+$test = new Test(
+);
 $test->set_ip('127.0.0.1')->set_uri('/ciencia')
     ->create_session_user(
         field: 'session_data',
