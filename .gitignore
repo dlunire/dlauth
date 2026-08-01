@@ -1,0 +1,7 @@
+# Directorios a excluir:
+vendor
+node_modules
+
+# Archivos de configuración con credenciales:
+.env
+.env.type

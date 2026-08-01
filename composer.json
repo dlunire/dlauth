@@ -1,0 +1,21 @@
+{
+    "name": "dlunire/dlauth",
+    "description": "Biblioteca de autenticación para DLUnire.",
+    "type": "library",
+    "license": "MIT",
+    "autoload": {
+        "psr-4": {
+            "DLUnire\\DLAuth\\": "sources/"
+        }
+    },
+    "authors": [
+        {
+            "name": "David E. Luna M.",
+            "email": "info@dlunire.dev",
+            "homepage": "https://dlunire.dev",
+            "role": "Founder & Software Developer"
+        }
+    ],
+    "minimum-stability": "stable",
+    "require": {}
+}
