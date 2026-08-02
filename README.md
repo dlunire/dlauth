@@ -47,19 +47,21 @@ session fixation. La separación la garantiza tu enrutador:
 
 ```php
 DLRoute::post('/login', [LoginController::class, 'create']); // 201
-DLRoute::get('/perfil', [ProfileController::class, 'show']);  // lectura
+DLRoute::get('/profile', [ProfileController::class, 'show']);  // Lectura
 ```
 
 Dentro del controlador de login:
 
 ```php
-final class LoginController {
+final class LoginController extends BaseController {
     public function create(): void {
         session_start(); // requerido antes de usar DLAuth
 
         $auth = new AppAuth();
 
         // Datos de contexto, opcionales, deben fijarse ANTES de crear la sesión
+        // IMPORTANTE: si no usa DLUnire, es posible que tengas que hacer lo que observas
+        // aquí abajo:
         $auth->set_ip($_SERVER['REMOTE_ADDR'] ?? '')
              ->set_uri($_SERVER['REQUEST_URI'] ?? '');
 
@@ -99,7 +101,7 @@ final class LoginController {
 ## 5. Leer la sesión — en cada petición (`GET`/`HEAD`)
 
 ```php
-final class ProfileController {
+final class ProfileController extends BaseController {
     public function show(): void {
         session_start();
 
@@ -143,8 +145,10 @@ no confiable.
 
 ## 7. Logout — cerrar sesión en este dispositivo
 
+Puede utilizar `HTTP POST` o `HTTP DELETE`.
+
 ```php
-DLRoute::post('/logout', [LogoutController::class, 'destroy']);
+DLRoute::delete('/logout', [LogoutController::class, 'destroy']);
 ```
 
 ```php
