@@ -12,7 +12,6 @@
  * @license AGPL-3.0-or-later
  */
 
-use DLUnire\DLAuth\Auth\Auth;
 use DLUnire\DLAuth\Auth\DLAuth as Test;
 
 session_start();
@@ -20,21 +19,27 @@ session_start();
 include dirname(__DIR__) . DIRECTORY_SEPARATOR . 'vendor' . DIRECTORY_SEPARATOR . 'autoload.php';
 
 header('Content-Type: text/plain; charset=utf-8', true, 200);
-$test = new Test(
-);
+
+final class Testing extends Test {
+    public function __construct(string $field) {
+        parent::__construct(field: $field);
+    }
+}
+
+$test = new Testing('__DLUNIRE__');
+
 $test->set_ip('127.0.0.1')->set_uri('/ciencia')
-    ->create_session_user(
-        field: 'session_data',
-        data: [
-            "username" => "dlunire",
-            "email" => "info@dlunire.dev",
-            "role" => "admin",
-            "name" => "David Eduardo",
-            "lastname" => "Luna Montilla",
-            "alias" => "David E. Luna M.",
-        ],
-    );
+    ->set_two_factor_token(bin2hex(random_bytes(30)))
+    ->set_revalidation_ttl(30)
+    ->create_session_data([
+        "username" => "dlunire",
+        "email" => "info@dlunire.dev",
+        "role" => "admin",
+        "name" => "David Eduardo",
+        "lastname" => "Luna Montilla",
+        "alias" => "David E. Luna M.",
+    ]);
 
-print_r($test->get_session_data('session_data') ?? []);
+print_r($test->get_session_data() ?? []);
 
-print_r($_SERVER);
+// print_r($_SERVER);

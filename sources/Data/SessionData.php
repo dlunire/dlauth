@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace DLUnire\DLAuth\Data;
 
-use InvalidArgumentException;
-
 /**
  * DTO inmutable que describe la forma canónica de un registro de sesión
  * en el ecosistema DLUnire.
@@ -16,13 +14,16 @@ use InvalidArgumentException;
  * de solo lectura (readonly).
  *
  * @package DLUnire\DLAuth\Data
+ * @author David E Luna M <info@dlunire.dev>
+ * @copyright 2026 DLUnire
+ * @license MIT
  */
-final class AuthToken {
+final class SessionData {
     /**
      * Indica si la sesión es válida y no ha expirado.
      * @var bool Indica si la sesión es válida y no ha expirado.
      */
-    public readonly bool $is_session_valid;
+    public readonly bool $is_valid_session;
 
     /**
      * Datos adicionales suministrados al crear la sesión (p. ej. información del usuario).
@@ -73,10 +74,14 @@ final class AuthToken {
     public readonly ?string $two_factor_token;
 
     /**
-     * Constructor de la clase AuthToken.
+     * Constructor de la clase SessionData.
      *
      * Busca en la superglobal `$_SESSION` los datos correspondientes al
      * campo especificado y delega su carga en las propiedades inmutables.
+     * Si el campo no existe en `$_SESSION`, se carga con un array vacío,
+     * lo cual deja {@see self::$is_valid_session} en `false` y el resto
+     * de propiedades en sus valores por defecto (ver
+     * {@see self::load_data()}).
      *
      * @param string $field Clave del arreglo de sesión (ej. 'session_data').
      */
@@ -88,12 +93,20 @@ final class AuthToken {
     /**
      * Inicializa las propiedades del DTO a partir del array asociativo.
      *
+     * No valida la forma del array ni lanza ninguna excepción ante datos
+     * incompletos o corruptos: cada propiedad usa un valor por defecto
+     * seguro (`?? []`, `?? 0`, `?? ''`, `?? null`, `?? false`) si el
+     * campo correspondiente no está presente. Es una decisión deliberada
+     * de "fail-safe": ante un array con forma inesperada, se prefiere
+     * construir un `SessionData` con valores por defecto (y, en la
+     * mayoría de los casos, `$is_valid_session === false` si el array
+     * llega vacío) antes que interrumpir la ejecución con una excepción.
+     *
      * @param array $data Arreglo con los datos extraídos de la sesión.
      * @return void
-     * @throws InvalidArgumentException si el array asociativo no tiene el formato esperado.
      */
     private function load_data(array $data): void {
-        $this->is_session_valid = count($data) > 0;
+        $this->is_valid_session = \count($data) > 0;
 
         $this->data = $data['data'] ?? [];
         $this->timestamp = (int) ($data['timestamp'] ?? 0);

@@ -226,13 +226,13 @@ final class Cookie {
      * Despacha la cookie al cliente HTTP mediante `setcookie()`, aplicando todos
      * los atributos configurados previamente a través de la interfaz fluida.
      *
-     * @return void
+     * @return bool
      */
-    public function dispatch(): void {
-        setcookie(
-            $this->cookie_name,
-            $this->cookie_value,
-            [
+    public function dispatch(): bool {
+        return setcookie(
+            name: $this->cookie_name,
+            value: $this->cookie_value,
+            options: [
                 'expires' => $this->cookie_expires,
                 'path' => $this->path,
                 'domain' => $this->domain,

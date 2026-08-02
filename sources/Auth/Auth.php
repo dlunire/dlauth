@@ -4,30 +4,45 @@ declare(strict_types=1);
 
 namespace DLUnire\DLAuth\Auth;
 
-use DLUnire\DLAuth\Data\AuthToken;
-use RuntimeException;
+use DLUnire\DLAuth\Data\SessionData;
 
 /**
  * Clase base abstracta para la autenticación de usuarios basada en sesión
  * HTTP nativa de PHP (`$_SESSION`).
  *
+ * Cada instancia de `Auth` gestiona un único campo de sesión, fijado de
+ * forma inmutable en el constructor ({@see self::$field}). Esto evita que
+ * el consumidor tenga que repetir el nombre del campo en cada llamada:
+ * aunque solo `$_SESSION` persiste entre peticiones (nunca el objeto en
+ * sí), cada petición vuelve a instanciar `Auth`/`DLAuth` de todas formas,
+ * así que fijar el campo una sola vez en el constructor no introduce
+ * ningún costo adicional y simplifica el resto de la API.
+ *
  * Responsabilidades de esta clase:
- * - Construir y leer el registro de sesión (identidad, metadatos de
- *   contexto, estado de doble factor).
+ * - Leer el registro de sesión (identidad, metadatos de contexto, estado
+ *   de doble factor) a través de {@see SessionData}.
+ * - Proveer, como bloques `protected`, las operaciones de bajo nivel
+ *   sobre `$_SESSION` (escribir, revalidar, eliminar) que la subclase
+ *   concreta compone para exponer su propia API pública.
  * - Decidir, mediante un mecanismo de TTL análogo a una caché DNS, cuándo
  *   una sesión debe revalidarse contra una fuente autoritativa externa
  *   (típicamente una base de datos), evitando consultarla en cada
  *   petición.
- * - Orquestar la revocación de sesiones, tanto local (este dispositivo)
- *   como global (todos los dispositivos del usuario), sin conocer el
- *   mecanismo de persistencia concreto usado para la revocación global.
+ * - Definir los puntos de extensión que cada subclase concreta debe
+ *   resolver: {@see self::create_session_data()} (cómo se crea/orquesta
+ *   una sesión nueva, incluyendo cualquier estado adicional que la
+ *   subclase necesite mantener sincronizado) y
+ *   {@see self::delete_all_sessions()} (cómo se decide y ejecuta la
+ *   eliminación en todos los dispositivos del usuario).
  *
  * Lo que esta clase **no** hace, de forma deliberada: no se conecta a
  * ninguna base de datos, no define un motor ni un esquema de tablas, y no
- * implementa el mecanismo de propagación de la revocación global — eso se
- * delega a la subclase concreta a través de {@see self::revoke_all_sessions()}.
- * Esta separación permite que `DLAuth` no imponga ningún motor de
- * persistencia particular a quien lo consuma.
+ * decide por sí misma qué se elimina y bajo qué condición — eso se delega
+ * por completo a la subclase concreta a través de
+ * {@see self::delete_all_sessions()}, que a su vez recibe la decisión
+ * desde un callback inyectado por el propio consumidor. Esta separación
+ * permite que `DLAuth` no imponga ningún motor de persistencia particular
+ * a quien lo consuma.
  *
  * @package DLUnire\DLAuth\Auth
  * @author David E Luna M <info@dlunire.dev>
@@ -96,12 +111,27 @@ abstract class Auth {
     private ?string $two_factor_token = null;
 
     /**
+     * Nombre del campo de sesión que esta instancia gestiona, fijado de
+     * forma inmutable en el constructor.
+     *
+     * Todos los métodos de instancia (`create_session_data()`,
+     * `get_session_data()`, `mark_revalidated()`, `delete_session_data()`,
+     * etc.) operan implícitamente sobre este campo, sin necesidad de que
+     * el consumidor lo repita en cada llamada.
+     *
+     * @var string $field
+     */
+    protected readonly string $field;
+
+    /**
      * Constructor de la clase Auth.
      *
-     * Inicializa las propiedades de la clase con los valores de las variables de entorno.
+     * @param string $field Nombre del campo de `$_SESSION` que esta
+     * instancia va a gestionar.
      */
-    public function __construct() {
+    public function __construct(string $field) {
         $this->user_agent = $_SERVER['HTTP_USER_AGENT'] ?? null;
+        $this->field = trim($field);
     }
 
     /**
@@ -132,7 +162,7 @@ abstract class Auth {
      *
      * Este valor se incorpora a la sesión en el momento en que
      * {@see self::set_session_data()} la crea, por lo que debe
-     * establecerse **antes** de invocar {@see self::create_session_user()}
+     * establecerse **antes** de invocar {@see self::create_session_data()}
      * para que quede reflejado en los datos guardados; modificarlo después
      * de creada la sesión no altera retroactivamente lo ya almacenado en
      * `$_SESSION`.
@@ -166,58 +196,51 @@ abstract class Auth {
     }
 
     /**
-     * Crea una variable de sesión a partir de la información del token. La información
-     * del token es el resultado de la autenticación o confirmación de la cuenta.
+     * Obtiene e hidrata los datos de la sesión del campo gestionado por
+     * esta instancia dentro de un objeto `SessionData`.
      *
-     * @param string $field El campo de la sesión a crear.
-     * @param array $data Los datos adicionales a almacenar en la sesión.
-     * @return bool True si la sesión se creó correctamente, false en caso contrario.
+     * Cada llamada instancia un `SessionData` nuevo, leído directamente
+     * de `$_SESSION` en ese momento — no hay caché interna en `Auth`, así
+     * que este método siempre refleja el estado más reciente de la
+     * sesión, incluso si algo la modificó entre dos llamadas dentro de la
+     * misma petición.
+     *
+     * @return SessionData Instancia con los datos de la sesión mapeados a
+     * sus propiedades. Si no existe sesión en `$this->field`,
+     * `SessionData::$is_valid_session` será `false`.
      */
-    public function create_session_user(string $field, array $data = []): bool {
-        return $this->set_session_data(field: $field, data: $data);
+    public function get_session_data(): SessionData {
+        return new SessionData($this->field);
     }
 
     /**
-     * Obtiene e hidrata los datos de la sesión asociados a un campo específico
-     * dentro de un objeto `AuthToken`.
+     * Establece los datos de la sesión en `$this->field`.
      *
-     * Instancia directamente el DTO pasándole la clave del arreglo de sesión,
-     * permitiendo consultar sus propiedades de forma estructurada e inmutable.
-     *
-     * @param string $field Clave del campo de sesión a obtener (ej. 'session_data').
-     * @return AuthToken Instancia con los datos de la sesión mapeados a sus propiedades.
-     */
-    public function get_session_data(string $field): AuthToken {
-        return new AuthToken($field);
-    }
-
-    /**
-     * Establece los datos de la sesión para un campo específico.
-     *
-     * Es "write-once" de forma deliberada: si el campo ya existe, no lo
-     * sobrescribe y devuelve `false`. Esto evita que una segunda llamada
-     * accidental a {@see self::create_session_user()} destruya una sesión
-     * ya activa (y su `token` aleatorio) sin que el llamador lo advierta.
-     * La única vía soportada para "renovar" una sesión existente es
+     * Es "write-once" de forma deliberada: si ya existe una sesión válida
+     * en este campo, no la sobrescribe y devuelve `false`. Esto evita que
+     * una segunda llamada accidental destruya una sesión ya activa (y su
+     * `token` aleatorio) sin que el llamador lo advierta. La única vía
+     * soportada para "renovar" una sesión existente es
      * {@see self::mark_revalidated()}, que actualiza únicamente el
      * `timestamp`, no el resto del registro.
      *
-     * La forma del array resultante corresponde conceptualmente al DTO de
-     * registro de sesión del módulo (véase la nota de diseño en la
-     * documentación del paquete); se mantiene como array asociativo aquí
-     * porque es el formato que PHP serializa de forma nativa en
-     * `$_SESSION`.
+     * Es `protected`: la subclase concreta la usa como bloque de
+     * construcción dentro de su propia implementación de
+     * {@see self::create_session_data()}, que es el punto de entrada
+     * público real para crear una sesión.
      *
-     * @param string $field El campo de la sesión a establecer.
      * @param array $data Los datos a almacenar en la sesión.
-     * @return bool True si los datos se establecieron correctamente, false en caso contrario.
+     * @return bool `true` si los datos se establecieron correctamente;
+     * `false` si ya existía una sesión válida en este campo.
      */
-    private function set_session_data(string $field, array $data): bool {
-        if ($this->get_session_data($field) !== null) {
+    protected function set_session_data(array $data): bool {
+        $session = $this->get_session_data();
+
+        if ($session->is_valid_session) {
             return false;
         }
 
-        $_SESSION[$field] = [
+        $_SESSION[$this->field] = [
             'data' => $data,
             'timestamp' => time(),
             'token' => hash('sha384', random_bytes(64)),
@@ -228,63 +251,51 @@ abstract class Auth {
             'two_factor_token' => $this->two_factor_token,
         ];
 
-        return true;
+        return ($_SESSION[$this->field] ?? null) !== null;
     }
 
     /**
      * Establece el intervalo de revalidación (TTL) en segundos.
      *
-     * Es `protected` de forma deliberada: el TTL es una decisión de
-     * política de la implementación concreta (la subclase que también
-     * resuelve {@see self::revoke_all_sessions()}), no un parámetro que
-     * un controlador o middleware deba poder alterar en mitad de una
-     * petición. La subclase concreta debe invocarlo, típicamente, una sola
-     * vez desde su propio constructor.
-     *
      * Valores bajos aumentan la frecuencia de consultas a la fuente
      * autoritativa pero reducen la ventana de exposición tras una
-     * revocación global de sesiones; valores altos hacen lo contrario.
+     * eliminación global de sesiones; valores altos hacen lo contrario.
      * Es análogo al TTL de un registro DNS.
      *
      * @param int $seconds Segundos de vigencia antes de exigir revalidación.
      * @return self
      */
-    protected function set_revalidation_ttl(int $seconds): self {
+    public function set_revalidation_ttl(int $seconds): self {
         $this->revalidation_ttl = $seconds;
         return $this;
     }
 
     /**
-     * Determina si la sesión asociada a un campo requiere ser revalidada
-     * contra la fuente autoritativa (típicamente la base de datos, a
-     * través del repositorio de revocación que use el consumidor de esta
-     * clase) antes de confiar en ella.
+     * Determina si la sesión de `$this->field` requiere ser revalidada.
      *
-     * El comportamiento replica una caché DNS: mientras no haya
-     * transcurrido {@see self::$revalidation_ttl} segundos desde el
-     * `timestamp` guardado en la sesión, este método devuelve `false` y
-     * el llamador puede confiar en la sesión sin ningún acceso a la fuente
-     * autoritativa. Al expirar el TTL, devuelve `true`, señal de que toca
-     * consultar la fuente autoritativa una única vez y, si la sesión sigue
-     * siendo válida, invocar {@see self::mark_revalidated()} para renovar
-     * el TTL.
+     * Devuelve `false` en dos casos distintos, sin diferenciarlos hacia
+     * el llamador (ninguno de los dos amerita hacer nada):
+     * - No existe una sesión válida en este campo.
+     * - Existe, pero todavía está dentro del rango del TTL configurado.
      *
-     * Si el campo no existe en sesión, o carece de `timestamp` (dato
-     * corrupto o sesión creada por una versión anterior del esquema), se
-     * devuelve `true` por seguridad: ante la duda, se prefiere forzar una
-     * consulta a la fuente autoritativa antes que confiar ciegamente en un
-     * dato incompleto.
+     * Solo devuelve `true` cuando existe una sesión válida **y** ya
+     * transcurrió {@see self::$revalidation_ttl} segundos desde su
+     * `timestamp`.
      *
-     * @param string $field El campo de la sesión a evaluar.
-     * @return bool `true` si toca consultar la fuente autoritativa;
-     * `false` si la sesión sigue siendo válida sin necesidad de
-     * consultarla.
+     * Es `private` de forma deliberada: no se expone como una operación
+     * independiente que el consumidor deba orquestar manualmente. En su
+     * lugar, {@see self::mark_revalidated()} la usa internamente,
+     * exponiendo hacia afuera una única operación autocontenida en vez de
+     * obligar al consumidor a entender el mecanismo de TTL para usar la
+     * clase correctamente.
+     *
+     * @return bool
      */
-    public function needs_revalidation(string $field): bool {
-        $session = $this->get_session_data($field);
+    private function needs_revalidation(): bool {
+        $session = $this->get_session_data();
 
-        if (!$session->is_session_valid || $_SESSION[$field] === null) {
-            return true;
+        if (!$session->is_valid_session) {
+            return false;
         }
 
         /**
@@ -299,102 +310,113 @@ abstract class Auth {
     }
 
     /**
-     * Marca una sesión como recién revalidada, renovando su `timestamp`
-     * al momento actual.
+     * Revalida la sesión de `$this->field`, renovando su `timestamp` al
+     * momento actual — únicamente si {@see self::needs_revalidation()}
+     * determina que corresponde hacerlo.
      *
-     * Debe invocarse únicamente después de que el llamador haya consultado
-     * la fuente autoritativa y haya confirmado que la sesión sigue siendo
-     * legítima. Renovar el `timestamp` sin esa confirmación previa
-     * anularía por completo el propósito del mecanismo de TTL.
+     * Es una operación autocontenida: no exige que el consumidor llame
+     * primero a `needs_revalidation()` y decida después si renovar; este
+     * método hace ambas cosas internamente en un solo paso. Es `protected`
+     * porque la decisión de invocarlo corresponde a la subclase concreta,
+     * no a un controlador externo.
      *
-     * A diferencia de {@see self::set_session_data()} (que es "write-once"
-     * y rechaza sobrescribir una sesión existente), este método actualiza
-     * deliberadamente una sesión ya existente, ya que su único propósito
-     * es refrescar el TTL de algo que ya se confirmó válido.
+     * Es, además, el "guardián" que usa {@see self::delete_all_sessions()}
+     * en su implementación concreta para decidir si corresponde invocar
+     * el callback inyectado por el consumidor: mientras la sesión esté
+     * dentro del rango del TTL, ese callback no se ejecuta en absoluto,
+     * evitando el costo de consultar la fuente externa en cada petición.
      *
-     * @param string $field El campo de la sesión a revalidar.
-     * @return bool `true` si la sesión existía y se renovó; `false` si el
-     * campo no existe (nada que revalidar).
+     * @return bool `true` si la sesión requería revalidación y se
+     * renovó; `false` si no era necesario (sesión inválida, o todavía
+     * dentro del rango del TTL).
      */
-    public function mark_revalidated(string $field): bool {
-        $session = $this->get_session_data($field);
+    protected function mark_revalidated(): bool {
 
-        if ($session === null) {
-            return false;
+        if ($this->needs_revalidation()) {
+            $_SESSION[$this->field]['timestamp'] = time();
+            return true;
         }
 
-        $_SESSION[$field]['timestamp'] = time();
-        return true;
+        return false;
     }
 
     /**
-     * Invalida inmediatamente la sesión asociada a un campo, sin esperar
-     * a que expire su TTL.
+     * Elimina los datos de la sesión de `$this->field`, si existen.
      *
-     * Es el equivalente local a que un resolutor DNS descarte un registro
-     * cacheado antes de su expiración natural: se usa cuando el propio
-     * proceso ya sabe (por ejemplo, tras recibir el resultado de una
-     * consulta de revocación) que la sesión ya no es válida.
+     * Es `protected`: la subclase concreta la expone hacia el consumidor
+     * bajo el nombre que considere más apropiado para su propia API
+     * pública (p. ej. `logout()`), y también la usa internamente como
+     * bloque de construcción dentro de su implementación de
+     * {@see self::delete_all_sessions()}.
      *
-     * @param string $field El campo de la sesión a invalidar.
-     * @return bool `true` si existía y se eliminó; `false` si no existía.
+     * @return bool `true` si existía una sesión válida y quedó
+     * efectivamente eliminada de `$_SESSION`; `false` si no había
+     * ninguna sesión válida que eliminar.
      */
-    public function invalidate_session(string $field): bool {
-        if (!isset($_SESSION[$field])) {
-            return false;
+    protected function delete_session_data(): bool {
+
+        if ($this->get_session_data()->is_valid_session) {
+            unset($_SESSION[$this->field]);
+            return ($_SESSION[$this->field] ?? null) === null;
         }
 
-        unset($_SESSION[$field]);
-        return true;
+        return false;
     }
 
     /**
-     * Revoca la sesión asociada a un campo, y opcionalmente propaga la
-     * revocación a todos los demás dispositivos del usuario.
+     * Punto de extensión que la subclase concreta implementa para
+     * eliminar (o no) las sesiones del usuario en todos sus dispositivos,
+     * a partir de la configuración devuelta por `$fn`.
      *
-     * @param string $field El campo de la sesión local a invalidar.
-     * @param bool $revoke_all `true` para propagar la revocación a todos los
-     * demás dispositivos del usuario; `false` para afectar solo esta sesión.
-     * @return bool
+     * Renombrado desde `revoke_all_sessions()`: el nombre anterior
+     * sugería que el método siempre revoca de forma incondicional, pero
+     * eso no refleja su comportamiento real. La *invocación* de `$fn` no
+     * es incondicional: la implementación concreta debe condicionarla a
+     * {@see self::mark_revalidated()} (o a su propio mecanismo de TTL),
+     * de forma que `$fn` —y por tanto cualquier consulta costosa que el
+     * consumidor haga dentro de ella— solo se ejecute cuando corresponde
+     * revalidar, nunca en cada petición. Una vez invocada, lo que se hace
+     * con el resultado (eliminar o no, y qué eliminar) depende por
+     * completo de cómo el consumidor haya configurado el DTO que `$fn`
+     * devuelve.
+     *
+     * `Auth` no consulta ninguna base de datos por sí misma, ni interpreta
+     * el resultado de `$fn`: es la subclase concreta quien recibe ese
+     * resultado y actúa en consecuencia, según lo que el propio consumidor
+     * haya configurado mediante encadenamiento fluido en el DTO devuelto
+     * por el callback — el mismo estilo de API expresiva usado en el
+     * resto de la clase (`set_ip()->set_uri()->...`).
+     *
+     * @param callable $fn Función inyectada por el consumidor. Debe
+     * devolver el DTO configurable que determina qué se elimina y bajo
+     * qué condición; `Auth` nunca interpreta ese resultado por sí misma,
+     * solo lo transporta hacia la subclase concreta, que es quien lo
+     * ejecuta.
+     * @return self
      */
-    public function revoke_session(string $field, bool $revoke_all = false): bool {
-        // 1. Rescatamos el estado de la sesión ANTES de que sea destruida.
-        $session = $this->get_session_data($field);
-
-        // 2. Destruimos la sesión local (esto cumple la promesa de invalidación local inmediata).
-        $invalidated = $this->invalidate_session($field);
-
-        // 3. Propagamos globalmente entregando el payload intacto a la implementación concreta.
-        if ($revoke_all && $this->is_session_valid($field)) {
-            $this->revoke_all_sessions($field);
-        }
-
-        return $invalidated;
-    }
+    abstract protected function delete_all_sessions(callable $fn): self;
 
     /**
-     * Verifica si la sesión local está activa y no ha sido invalidada.
+     * Punto de extensión que la subclase concreta implementa para crear
+     * una sesión nueva en `$this->field`.
      *
-     * @param string $field El campo de la sesión a verificar.
-     * @return bool `true` si la sesión es válida; `false` si ha sido invalidada o no existe.
-     */
-    private function is_session_valid(string $field): bool {
-        /** @var non-empty-string $key */
-        $key = trim($field);
-
-        if ($key === '') {
-            throw new RuntimeException("is_session_valid: El campo «\$field» es requerido", 500);
-        }
-
-        return isset($_SESSION[$key]) && $_SESSION[$key] !== null;
-    }
-
-    /**
-     * Revoca las sesiones en todos los dispositivos a partir de la solicitud del cliente
-     * HTTP para dicho propósito.
+     * Se declara `abstract` —en vez de que `Auth` provea una
+     * implementación genérica, como ocurría antes con
+     * `create_session_user()`— porque la subclase concreta puede
+     * necesitar sincronizar estado adicional propio en el mismo momento
+     * en que la sesión se crea (por ejemplo, refrescar un snapshot
+     * cacheado de {@see SessionData} que la subclase mantenga para
+     * exponer una API como `authenticated()`/`unauthenticated()`). `Auth`
+     * no puede asumir de antemano si esa sincronización adicional existe
+     * o no, así que delega la orquestación completa a la subclase, que
+     * internamente puede apoyarse en {@see self::set_session_data()}
+     * como bloque de construcción.
      *
-     * @param string $field Campo o clave donde se almacenan los datos de la sesión.
-     * @return void
+     * @param array $data Los datos adicionales a almacenar en la sesión
+     * (p. ej. identificador de usuario, roles).
+     * @return bool `true` si la sesión se creó correctamente; `false` en
+     * caso contrario (p. ej. si ya existía una sesión válida en este
+     * campo).
      */
-    abstract protected function revoke_all_sessions(string $field): void;
+    abstract public function create_session_data(array $data): bool;
 }

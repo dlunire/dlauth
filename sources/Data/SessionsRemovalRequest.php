@@ -26,7 +26,7 @@
 
 declare(strict_types=1);
 
-namespace DLUnire\DLAuth\Auth;
+namespace DLUnire\DLAuth\Data;
 
 /**
  * Determina, a partir de un array asociativo arbitrario, si una sesión
@@ -55,7 +55,7 @@ namespace DLUnire\DLAuth\Auth;
  * @copyright 2026 DLUnire
  * @license MIT
  */
-final class RevokeSession {
+final class SessionsRemovalRequest {
 
     /**
      * Indica si debe ser revocada la sesión en todos los dispositivos.
@@ -65,7 +65,7 @@ final class RevokeSession {
      *
      * @var bool $revoke
      */
-    private bool $revoke = false;
+    private bool $removable = false;
 
     /**
      * Clave de búsqueda del array asociativo.
@@ -126,16 +126,16 @@ final class RevokeSession {
     public function capture_value(array $data): self {
 
         if (\is_string($this->key) && $this->key !== '') {
-            $this->revoke = ($data[$this->key] ?? 0) === 1;
+            $this->removable = ($data[$this->key] ?? 0) === 1;
             return $this;
         }
 
         foreach ($data as $key => $value) {
-            $this->revoke = $value === 1;
+            $this->removable = $value === 1;
             return $this;
         }
 
-        $this->revoke = false;
+        $this->removable = false;
         return $this;
     }
 
@@ -146,7 +146,7 @@ final class RevokeSession {
      *
      * @return bool
      */
-    public function is_revoked(): bool {
-        return $this->revoke;
+    public function is_removable(): bool {
+        return $this->removable;
     }
 }
