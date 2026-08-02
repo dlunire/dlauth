@@ -4,76 +4,105 @@ declare(strict_types=1);
 
 namespace DLUnire\DLAuth\Data;
 
+use InvalidArgumentException;
+
 /**
  * DTO inmutable que describe la forma canónica de un registro de sesión
- * de `DLAuth`.
+ * en el ecosistema DLUnire.
  *
- * Esta clase documenta y tipa la estructura que hoy se construye como
- * array asociativo dentro de {@see \DLUnire\DLAuth\Auth\Auth::set_session_data()}.
- * No sustituye ese array por ahora (PHP serializa arrays de forma nativa
- * en `$_SESSION` sin fricción), pero sirve como referencia tipada única
- * de la forma del registro, y como punto de partida si en el futuro se
- * decide envolver la sesión en un objeto en lugar de un array crudo.
+ * Se instancia proporcionando el nombre del campo (clave) bajo el cual
+ * está almacenada la sesión en la superglobal `$_SESSION`. Extrae los
+ * datos directamente y expone sus valores a través de propiedades
+ * de solo lectura (readonly).
  *
- * @package DLUnire\DLAuth\__NAMESPACE_PENDIENTE__
- * @author David E Luna M <info@dlunire.dev>
- * @copyright 2026 DLUnire
- * @license MIT
+ * @package DLUnire\DLAuth\Data
  */
 final class AuthToken {
- // TODO: nombre definitivo (p. ej. SessionRecord, SessionPayload)
     /**
-     * @param array $data Datos adicionales suministrados por el llamador
-     * al crear la sesión (p. ej. identificador de usuario, roles).
-     * @param int $timestamp Marca de tiempo UNIX del último momento en que
-     * la sesión fue creada o revalidada. Es el valor que
-     * {@see \DLUnire\DLAuth\Auth\Auth::needs_revalidation()} compara
-     * contra el TTL configurado.
-     * @param non-empty-string $token Identificador aleatorio único de la
-     * sesión, generado con `hash('sha384', random_bytes(150))`.
-     * @param non-empty-string|null $uri URI asociada al contexto en que se
-     * creó la sesión, si se configuró.
-     * @param string|null $user_agent Cabecera `User-Agent` capturada al
-     * momento de crear la sesión.
-     * @param string|null $ip Dirección IP capturada al momento de crear
-     * la sesión.
-     * @param bool $two_factor Indica si el usuario completó la
-     * autenticación de dos factores antes de crear esta sesión.
-     * @param string|null $two_factor_token Token de doble factor emitido
-     * por un proveedor externo (Google Authenticator, Microsoft
-     * Authenticator, OTP por SMS/email, etc.), transportado sin
-     * validación adicional por `Auth`.
+     * Indica si la sesión es válida y no ha expirado.
+     * @var bool Indica si la sesión es válida y no ha expirado.
      */
-    public function __construct(
-        public readonly array $data,
-        public readonly int $timestamp,
-        public readonly string $token,
-        public readonly ?string $uri,
-        public readonly ?string $user_agent,
-        public readonly ?string $ip,
-        public readonly bool $two_factor,
-        public readonly ?string $two_factor_token,
-    ) {
+    public readonly bool $is_session_valid;
+
+    /**
+     * Datos adicionales suministrados al crear la sesión (p. ej. información del usuario).
+     * @var array
+     */
+    public readonly array $data;
+
+    /**
+     * Marca de tiempo UNIX de la creación o última revalidación de la sesión.
+     * @var int
+     */
+    public readonly int $timestamp;
+
+    /**
+     * Identificador aleatorio único de la sesión (hash).
+     * @var string
+     */
+    public readonly string $token;
+
+    /**
+     * URI asociada al contexto de la petición al momento de crear la sesión.
+     * @var string|null
+     */
+    public readonly ?string $uri;
+
+    /**
+     * Cadena del agente de usuario (User-Agent) capturada al iniciar sesión.
+     * @var string|null
+     */
+    public readonly ?string $user_agent;
+
+    /**
+     * Dirección IP del cliente al momento de la creación de la sesión.
+     * @var string|null
+     */
+    public readonly ?string $ip;
+
+    /**
+     * Indica si la sesión ha completado satisfactoriamente el doble factor de autenticación (2FA).
+     * @var bool
+     */
+    public readonly bool $two_factor;
+
+    /**
+     * Token o código emitido por un proveedor externo de 2FA.
+     * @var string|null
+     */
+    public readonly ?string $two_factor_token;
+
+    /**
+     * Constructor de la clase AuthToken.
+     *
+     * Busca en la superglobal `$_SESSION` los datos correspondientes al
+     * campo especificado y delega su carga en las propiedades inmutables.
+     *
+     * @param string $field Clave del arreglo de sesión (ej. 'session_data').
+     */
+    public function __construct(string $field) {
+        $data = $_SESSION[$field] ?? [];
+        $this->load_data($data);
     }
 
     /**
-     * Reconstruye el DTO a partir del array asociativo tal como se
-     * almacena hoy en `$_SESSION[$field]`.
+     * Inicializa las propiedades del DTO a partir del array asociativo.
      *
-     * @param array $session
-     * @return self
+     * @param array $data Arreglo con los datos extraídos de la sesión.
+     * @return void
+     * @throws InvalidArgumentException si el array asociativo no tiene el formato esperado.
      */
-    public static function from_array(array $session): self {
-        return new self(
-            data: $session['data'] ?? [],
-            timestamp: (int) ($session['timestamp'] ?? 0),
-            token: $session['token'] ?? '',
-            uri: $session['uri'] ?? null,
-            user_agent: $session['user_agent'] ?? null,
-            ip: $session['ip'] ?? null,
-            two_factor: (bool) ($session['two_factor'] ?? false),
-            two_factor_token: $session['two_factor_token'] ?? null,
-        );
+    private function load_data(array $data): void {
+        $this->is_session_valid = count($data) > 0;
+
+        $this->data = $data['data'] ?? [];
+        $this->timestamp = (int) ($data['timestamp'] ?? 0);
+        $this->token = $data['token'] ?? '';
+        $this->uri = $data['uri'] ?? null;
+        $this->user_agent = $data['user_agent'] ?? null;
+        $this->ip = $data['ip'] ?? null;
+        $this->two_factor = (bool) ($data['two_factor'] ?? false);
+        $this->two_factor_token = $data['two_factor_token'] ?? null;
     }
 
     /**

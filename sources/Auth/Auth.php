@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace DLUnire\DLAuth\Auth;
 
+use DLUnire\DLAuth\Data\AuthToken;
+use RuntimeException;
+
 /**
  * Clase base abstracta para la autenticación de usuarios basada en sesión
  * HTTP nativa de PHP (`$_SESSION`).
@@ -175,13 +178,17 @@ abstract class Auth {
     }
 
     /**
-     * Obtiene los datos de la sesión a partir de un campo específico.
+     * Obtiene e hidrata los datos de la sesión asociados a un campo específico
+     * dentro de un objeto `AuthToken`.
      *
-     * @param string $field El campo de la sesión a obtener.
-     * @return ?array Los datos de la sesión, o null si no se encuentra.
+     * Instancia directamente el DTO pasándole la clave del arreglo de sesión,
+     * permitiendo consultar sus propiedades de forma estructurada e inmutable.
+     *
+     * @param string $field Clave del campo de sesión a obtener (ej. 'session_data').
+     * @return AuthToken Instancia con los datos de la sesión mapeados a sus propiedades.
      */
-    public function get_session_data(string $field): ?array {
-        return $_SESSION[$field] ?? null;
+    public function get_session_data(string $field): AuthToken {
+        return new AuthToken($field);
     }
 
     /**
@@ -213,13 +220,14 @@ abstract class Auth {
         $_SESSION[$field] = [
             'data' => $data,
             'timestamp' => time(),
-            'token' => hash('sha384', random_bytes(150)),
-            "uri" => $this->uri,
-            "user_agent" => $this->user_agent,
-            "ip" => $this->ip,
-            "two_factor" => $this->two_factor,
-            "two_factor_token" => $this->two_factor_token,
+            'token' => hash('sha384', random_bytes(64)),
+            'uri' => $this->uri,
+            'user_agent' => $this->user_agent,
+            'ip' => $this->ip,
+            'two_factor' => $this->two_factor,
+            'two_factor_token' => $this->two_factor_token,
         ];
+
         return true;
     }
 
@@ -275,11 +283,18 @@ abstract class Auth {
     public function needs_revalidation(string $field): bool {
         $session = $this->get_session_data($field);
 
-        if ($session === null || !isset($session['timestamp'])) {
+        if (!$session->is_session_valid || $_SESSION[$field] === null) {
             return true;
         }
 
-        $elapsed = time() - (int) $session['timestamp'];
+        /**
+         * Calcula el tiempo transcurrido desde la última revalidación de la sesión.
+         * Si el tiempo transcurrido es mayor o igual al TTL configurado, la sesión
+         * debe ser revalidada.
+         *
+         * @var int $elapsed Tiempo transcurrido en segundos desde la última revalidación.
+         */
+        $elapsed = time() - $session->timestamp;
         return $elapsed >= $this->revalidation_ttl;
     }
 
@@ -308,8 +323,7 @@ abstract class Auth {
             return false;
         }
 
-        $session['timestamp'] = time();
-        $_SESSION[$field] = $session;
+        $_SESSION[$field]['timestamp'] = time();
         return true;
     }
 
@@ -338,48 +352,49 @@ abstract class Auth {
      * Revoca la sesión asociada a un campo, y opcionalmente propaga la
      * revocación a todos los demás dispositivos del usuario.
      *
-     * Cuando `$revoke_all` es `false`, esta operación es puramente local y
-     * `$user_id` no se utiliza. Cuando `$revoke_all` es `true`, `$user_id` es
-     * obligatorio, ya que {@see self::revoke_all_sessions()} necesita saber a
-     * qué usuario aplicar la revocación global.
-     *
      * @param string $field El campo de la sesión local a invalidar.
      * @param bool $revoke_all `true` para propagar la revocación a todos los
      * demás dispositivos del usuario; `false` para afectar solo esta sesión.
-     * @param string|int|null $user_id Identificador del usuario. Requerido si
-     * `$revoke_all` es `true`; ignorado en caso contrario.
-     * @return bool `true` si la sesión local existía y se invalidó; `false`
-     * si no había nada que invalidar localmente.
-     *
-     * @throws \InvalidArgumentException Si `$revoke_all` es `true` y no se
-     * proporcionó `$user_id`.
+     * @return bool
      */
-    public function revoke_session(string $field, bool $revoke_all = false, string|int|null $user_id = null): bool {
+    public function revoke_session(string $field, bool $revoke_all = false): bool {
+        // 1. Rescatamos el estado de la sesión ANTES de que sea destruida.
+        $session = $this->get_session_data($field);
+
+        // 2. Destruimos la sesión local (esto cumple la promesa de invalidación local inmediata).
         $invalidated = $this->invalidate_session($field);
 
-        if ($revoke_all) {
-            if ($user_id === null) {
-                throw new \InvalidArgumentException(
-                    'Se requiere el identificador del usuario ($user_id) para revocar todas las sesiones.'
-                );
-            }
-
-            $this->revoke_all_sessions($user_id);
+        // 3. Propagamos globalmente entregando el payload intacto a la implementación concreta.
+        if ($revoke_all && $this->is_session_valid($field)) {
+            $this->revoke_all_sessions($field);
         }
 
         return $invalidated;
     }
 
     /**
-     * Propaga la revocación a todas las sesiones del usuario indicado, en
-     * todos sus dispositivos.
+     * Verifica si la sesión local está activa y no ha sido invalidada.
      *
-     * Cada implementación concreta de `Auth` debe resolver este método contra
-     * su propio mecanismo de persistencia (véase {@see SessionRevocationStore}).
+     * @param string $field El campo de la sesión a verificar.
+     * @return bool `true` si la sesión es válida; `false` si ha sido invalidada o no existe.
+     */
+    private function is_session_valid(string $field): bool {
+        /** @var non-empty-string $key */
+        $key = trim($field);
+
+        if ($key === '') {
+            throw new RuntimeException("is_session_valid: El campo «\$field» es requerido", 500);
+        }
+
+        return isset($_SESSION[$key]) && $_SESSION[$key] !== null;
+    }
+
+    /**
+     * Revoca las sesiones en todos los dispositivos a partir de la solicitud del cliente
+     * HTTP para dicho propósito.
      *
-     * @param string|int $user_id Identificador del usuario cuyas sesiones se
-     * van a revocar globalmente.
+     * @param string $field Campo o clave donde se almacenan los datos de la sesión.
      * @return void
      */
-    abstract protected function revoke_all_sessions(string|int $user_id): void;
+    abstract protected function revoke_all_sessions(string $field): void;
 }

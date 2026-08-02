@@ -27,19 +27,22 @@ final class DLAuth extends Auth {
      * concreta responsable de persistir y consultar el estado de
      * revocación global de sesiones.
      */
-    public function __construct(
-        private readonly SessionRevocationStore $revocation_store,
-    ) {
+    public function __construct(private readonly SessionRevocationStore $revocation_store) {
         parent::__construct();
     }
 
     /**
      * {@inheritDoc}
      *
-     * Delega directamente en {@see SessionRevocationStore::invalidate_all()}.
+     * Extrae el identificador del usuario del payload de la sesión y delega
+     * la revocación global al almacén configurado.
      */
     #[Override]
-    protected function revoke_all_sessions(string|int $user_id): void {
-        $this->revocation_store->invalidate_all($user_id);
+    protected function revoke_all_sessions(string $field): void {
+        $user_id = $session_data['username'] ?? $session_data['id'] ?? null;
+
+        if ($user_id !== null) {
+            $this->revocation_store->invalidate_all($user_id);
+        }
     }
 }

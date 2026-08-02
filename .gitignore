@@ -5,3 +5,4 @@ node_modules
 # Archivos de configuración con credenciales:
 .env
 .env.type
+*.code-profile
