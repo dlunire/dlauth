@@ -1,0 +1,25 @@
+# Changelog - DLAuth
+
+Todos los cambios notables de este proyecto se documentarán en este archivo.
+El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/),
+y este proyecto se adhiere a [Semantic Versioning](https://semver.org/lang/es/).
+
+## [1.0.0] - 2026-08-02
+
+### Añadido
+- **Núcleo Agnóstico (`Auth` y `DLAuth`)**: Sistema de autenticación de bajo nivel basado en la superglobal `$_SESSION` nativa de PHP. Diseño estrictamente modular sin bibliotecas de terceros para garantizar un rendimiento predecible y el control absoluto del código.
+- **Caché TTL (Mecanismo DNS)**: Sistema interno de revalidación configurado por tiempo (`set_revalidation_ttl`) para evitar el costo de operaciones I/O hacia fuentes externas (bases de datos) en cada petición, optimizando drásticamente los ciclos de ejecución.
+- **Seguridad y Prevención de Vulnerabilidades**:
+  - Mitigación estructural contra *Session Fixation* mediante la regeneración automática de identificadores (`session_regenerate_id(true)`) al instanciar nuevas sesiones.
+  - Protección contra *Timing Attacks* en `verify_token` mediante comprobaciones de memoria en tiempo constante (`hash_equals`).
+  - Barrera lógica *Write-Once* para evitar la sobrescritura silenciosa o accidental de sesiones que ya están activas en memoria.
+- **Data Transfer Objects (DTOs) Estrictos**:
+  - `SessionData`: Snapshot inmutable y a prueba de fallos (*fail-safe*) que encapsula la huella del cliente (IP, User-Agent, URI, estado 2FA, token SHA-384) exponiendo propiedades exclusivas de solo lectura.
+  - `SessionsRemovalRequest`: Capa de decisión agnóstica para la revocación global de sesiones, compatible con cualquier motor de persistencia de datos mediante análisis de arrays por clave explícita o búsqueda posicional.
+- **Gestión Segura de Contexto y Transporte**:
+  - `Cookie`: Interfaz fluida (Fluent API) y declarativa para la emisión de cookies HTTP, separando rígidamente la identidad inmutable del valor de sus atributos mutables de entrega.
+  - Enumeración estricta `SameSite` (`STRICT`, `LAX`, `NONE`) habilitada por defecto en modo `LAX` para mitigar vectores de ataque CSRF sin romper la navegabilidad del cliente.
+  - `Signature`: Envoltura inmutable ligera para el cálculo de firmas y tokens criptográficos usando el algoritmo SHA-384.
+- **Ergonomía de Integración**:
+  - Exposición de los métodos `authenticated()` y `unauthenticated()` que inyectan el estado actual vía *closures*, evitando validaciones manuales repetitivas en los controladores.
+  - Diseño orientado a trabajar sin fricción junto a la capa de enrutamiento (preparado nativamente para `DLRoute`), forzando de manera arquitectónica el uso del patrón *Post-Redirect-Get*.
