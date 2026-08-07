@@ -41,5 +41,3 @@ $test->set_ip('127.0.0.1')->set_uri('/ciencia')
     ]);
 
 print_r($test->get_session_data() ?? []);
-
-// print_r($_SERVER);
