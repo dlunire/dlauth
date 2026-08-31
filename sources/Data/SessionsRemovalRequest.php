@@ -26,7 +26,7 @@
 
 declare(strict_types=1);
 
-namespace DLUnire\DLAuth\Data;
+namespace DLAuth\Data;
 
 /**
  * Determina, a partir de un array asociativo arbitrario, si una sesión
@@ -50,7 +50,7 @@ namespace DLUnire\DLAuth\Data;
  *    salvo que el propio código que lo construye lo garantice
  *    explícitamente (p. ej. un `SELECT` de una sola columna).
  *
- * @package DLUnire\DLAuth\Auth
+ * @package DLAuth\Auth
  * @author David E Luna M <info@dlunire.dev>
  * @copyright 2026 DLUnire
  * @license MIT

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace DLUnire\DLAuth\Data;
+namespace DLAuth\Data;
 
 /**
  * DTO inmutable que describe la forma canónica de un registro de sesión
@@ -13,7 +13,7 @@ namespace DLUnire\DLAuth\Data;
  * datos directamente y expone sus valores a través de propiedades
  * de solo lectura (readonly).
  *
- * @package DLUnire\DLAuth\Data
+ * @package DLAuth\Data
  * @author David E Luna M <info@dlunire.dev>
  * @copyright 2026 DLUnire
  * @license MIT

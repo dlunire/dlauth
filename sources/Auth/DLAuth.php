@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace DLUnire\DLAuth\Auth;
+namespace DLAuth\Auth;
 
-use DLUnire\DLAuth\Data\SessionData;
-use DLUnire\DLAuth\Data\SessionsRemovalRequest;
+use DLAuth\Data\SessionData;
+use DLAuth\Data\SessionsRemovalRequest;
 use Override;
 use TypeError;
 
@@ -34,7 +34,7 @@ use TypeError;
  * corresponde enteramente al consumidor, en el propio callback que
  * inyecta en cada llamada.
  *
- * @package DLUnire\DLAuth\Auth
+ * @package DLAuth\Auth
  * @author David E Luna M <info@dlunire.dev>
  * @copyright 2026 DLUnire
  * @license MIT
@@ -254,7 +254,7 @@ abstract class DLAuth extends Auth {
      * @param string $received_hash Hash recibido desde la petición
      * actual, ya extraído por la capa de enrutamiento.
      * @return bool `true` si existe una sesión válida y `$received_hash`
-     * coincide exactamente con {@see \DLUnire\DLAuth\Data\SessionData::$token};
+     * coincide exactamente con {@see \DLAuth\Data\SessionData::$token};
      * `false` en cualquier otro caso, incluyendo la ausencia de sesión
      * válida.
      */

@@ -6,7 +6,7 @@
 
 El flujo siempre es el mismo, sin importar la fuente de datos:
 
-```
+```none
 tú obtienes un array  →  RevokeSession lo interpreta  →  is_revoked() te dice sí/no
 ```
 
@@ -17,7 +17,7 @@ tú obtienes un array  →  RevokeSession lo interpreta  →  is_revoked() te di
 Si tu array trae más de un campo (por ejemplo, el resultado completo de una fila de base de datos), indica explícitamente cuál es el campo que decide la revocación con `set_key()`:
 
 ```php
-use DLUnire\DLAuth\Auth\RevokeSession;
+use DLAuth\Auth\RevokeSession;
 
 $session = new RevokeSession();
 
@@ -104,7 +104,7 @@ $revoked = $session
 ## 5. Reglas de decisión que debes conocer
 
 | Situación | Resultado de `is_revoked()` |
-|---|---|
+| --- | --- |
 | El campo indicado existe y vale `1` (entero) | `true` |
 | El campo indicado existe y vale `0` (entero) | `false` |
 | El campo indicado **no existe** en el array | `false` (ante la duda, no se revoca) |

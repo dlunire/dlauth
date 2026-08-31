@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace DLUnire\DLAuth\Enums;
+namespace DLAuth\Enums;
 
 /**
  * Representa los valores válidos para el atributo `SameSite` de una cookie HTTP.
@@ -17,7 +17,7 @@ namespace DLUnire\DLAuth\Enums;
  * - {@see self::LAX}: la cookie se envía en navegación de nivel superior
  *   (top-level) con métodos seguros (como seguir un enlace), pero no en
  *   subrecursos cross-site (imágenes, iframes, fetch/XHR de otro origen).
- *   Es también el valor por defecto que usa {@see \DLUnire\DLAuth\Context\Cookie}
+ *   Es también el valor por defecto que usa {@see \DLAuth\Context\Cookie}
  *   cuando no se configura explícitamente ninguna política `SameSite`.
  * - {@see self::NONE}: la cookie se envía en cualquier contexto, incluido
  *   cross-site. Requiere obligatoriamente el atributo `Secure` (HTTPS); los
@@ -25,7 +25,7 @@ namespace DLUnire\DLAuth\Enums;
  *
  * @see https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Set-Cookie#samesite
  *
- * @package DLUnire\DLAuth\Enums
+ * @package DLAuth\Enums
  */
 enum SameSite: string {
     /**

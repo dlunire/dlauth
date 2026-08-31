@@ -6,7 +6,7 @@
     "homepage": "https://dlunire.dev",
     "autoload": {
         "psr-4": {
-            "DLUnire\\DLAuth\\": "sources/"
+            "DLAuth\\": "sources/"
         }
     },
     "authors": [

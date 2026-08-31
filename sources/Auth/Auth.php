@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace DLUnire\DLAuth\Auth;
+namespace DLAuth\Auth;
 
-use DLUnire\DLAuth\Data\SessionData;
+use DLAuth\Data\SessionData;
 
 /**
  * Clase base abstracta para la autenticación de usuarios basada en sesión
@@ -44,7 +44,7 @@ use DLUnire\DLAuth\Data\SessionData;
  * permite que `DLAuth` no imponga ningún motor de persistencia particular
  * a quien lo consuma.
  *
- * @package DLUnire\DLAuth\Auth
+ * @package DLAuth\Auth
  * @author David E Luna M <info@dlunire.dev>
  * @copyright 2026 DLUnire
  * @license MIT

@@ -4,9 +4,16 @@ Todos los cambios notables de este proyecto se documentarán en este archivo.
 El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/),
 y este proyecto se adhiere a [Semantic Versioning](https://semver.org/lang/es/).
 
+## [2.0.0] - 2026-08-31
+
+### Modificado (Breaking Changes)
+
+- **Actualización del Espacio de Nombres Principal**: Se refactorizó la directiva `autoload` en `composer.json` cambiando el namespace base de `DLUnire\DLAuth\` a `DLAuth\`. Esto limpia la estructura de directorios y simplifica la jerarquía de llamadas, requiriendo actualizar los `use` correspondientes en todos los proyectos consumidores.
+
 ## [1.0.0] - 2026-08-02
 
 ### Añadido
+
 - **Núcleo Agnóstico (`Auth` y `DLAuth`)**: Sistema de autenticación de bajo nivel basado en la superglobal `$_SESSION` nativa de PHP. Diseño estrictamente modular sin bibliotecas de terceros para garantizar un rendimiento predecible y el control absoluto del código.
 - **Caché TTL (Mecanismo DNS)**: Sistema interno de revalidación configurado por tiempo (`set_revalidation_ttl`) para evitar el costo de operaciones I/O hacia fuentes externas (bases de datos) en cada petición, optimizando drásticamente los ciclos de ejecución.
 - **Seguridad y Prevención de Vulnerabilidades**:

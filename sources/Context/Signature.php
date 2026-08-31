@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace DLUnire\DLAuth\Context;
+namespace DLAuth\Context;
 
 /**
  * Calcula y expone el hash SHA-384 de un valor de entrada.
@@ -13,7 +13,7 @@ namespace DLUnire\DLAuth\Context;
  *
  * Nota de nomenclatura: se llama `Signature` porque es el bloque de
  * construcción base para operaciones de firma dentro de `DLAuth` (p. ej.
- * el `token` aleatorio de {@see \DLUnire\DLAuth\Data\SessionData}), pero
+ * el `token` aleatorio de {@see \DLAuth\Data\SessionData}), pero
  * esta clase por sí sola **no produce una firma criptográfica real** —
  * no usa ninguna clave secreta (no es HMAC), es un hash plano. Cualquier
  * garantía de autenticidad/integridad debe construirse por encima de
@@ -21,7 +21,7 @@ namespace DLUnire\DLAuth\Context;
  * antes de pasarlo al constructor), no asumirla por el nombre de la
  * clase.
  *
- * @package DLUnire\DLAuth\Context
+ * @package DLAuth\Context
  * @author David E Luna M <info@dlunire.dev>
  * @copyright 2026 DLUnire
  * @license MIT

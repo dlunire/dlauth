@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace DLUnire\DLAuth\Context;
+namespace DLAuth\Context;
 
-use DLUnire\DLAuth\Enums\SameSite;
+use DLAuth\Enums\SameSite;
 
 /**
  * Representa una cookie HTTP y encapsula su construcción mediante una interfaz fluida (fluent interface).
@@ -36,7 +36,7 @@ use DLUnire\DLAuth\Enums\SameSite;
  * completo, ya que operan directamente sobre `$_COOKIE` o sobre una
  * eliminación inmediata.
  *
- * @package DLUnire\DLAuth\Context
+ * @package DLAuth\Context
  *
  * @final Esta clase no está pensada para extenderse. El comportamiento de una cookie
  * HTTP está delimitado por la especificación (RFC 6265) y no por variaciones de

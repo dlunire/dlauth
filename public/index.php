@@ -12,7 +12,7 @@
  * @license AGPL-3.0-or-later
  */
 
-use DLUnire\DLAuth\Auth\DLAuth as Test;
+use DLAuth\Auth\DLAuth as Test;
 
 session_start();
 
@@ -41,3 +41,5 @@ $test->set_ip('127.0.0.1')->set_uri('/ciencia')
     ]);
 
 print_r($test->get_session_data() ?? []);
+
+// $test->set();
